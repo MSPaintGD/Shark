@@ -7,38 +7,65 @@
 <meta name="apple-mobile-web-app-title" content="Shark">
 <title>Shark Browser</title>
 <style>
-:root { color-scheme: dark; }
-html, body { margin: 0; height: 100%; font-family: sans-serif; }
-body { display: flex; flex-direction: column; background: #222428; color: #e8eaed; }
+:root { color-scheme: dark; --accent: #2f6fd6; --deep: #12264a; --bg: #15181e; --panel: #1e232c; --line: #2f3745; --text: #e8eaed; --muted: #9aa4b2; }
+html, body { margin: 0; height: 100%; font-family: -apple-system, system-ui, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
 form { display: flex; gap: 8px; padding: 8px; }
-#bar { background: #17233f; }
-input, textarea { font-size: 16px; padding: 8px; background: #2d3036; color: #e8eaed; border: 1px solid #3a4a73; border-radius: 6px; }
+#bar { background: var(--deep); align-items: center; border-bottom: 1px solid rgba(255,255,255,.08); }
+input, textarea, select { font-size: 16px; padding: 10px 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); }
 input { flex: 1; min-width: 0; }
-button { font-size: 16px; padding: 8px 14px; background: #1f3a6d; color: white; border: 1px solid #3a5a9a; border-radius: 6px; white-space: nowrap; }
+input[type=checkbox] { flex: none; width: 24px; height: 24px; padding: 0; }
+button { font-size: 16px; padding: 10px 14px; background: var(--accent); color: white; border: 1px solid rgba(255,255,255,.18); border-radius: 10px; white-space: nowrap; cursor: pointer; }
+button.ghost { background: rgba(255,255,255,.1); }
 #view { flex: 1; display: flex; min-height: 0; }
-#results, #editor { flex: 1; overflow: auto; padding: 0 16px 24px; }
-#results > button { display: block; text-align: left; margin-top: 16px; white-space: normal; }
-#results p, #editor p { overflow-wrap: anywhere; }
-#editor label { display: block; margin: 14px 0 6px; }
+#homepage, #results, #editor, #settings { flex: 1; overflow: auto; padding: 0 16px 32px; }
+#homepage { background: radial-gradient(circle at 50% -10%, var(--deep), var(--bg) 65%); text-align: center; }
+.hero { max-width: 640px; margin: 0 auto; padding-top: 64px; }
+.hero h1 { margin: 8px 0 4px; font-size: 38px; }
+.hero p { color: var(--muted); margin: 0 0 22px; }
+.homesearch { padding: 0; }
+.homesearch input { padding: 14px 18px; border-radius: 999px; font-size: 18px; }
+.homesearch button { border-radius: 999px; padding: 14px 24px; }
+.section { max-width: 760px; margin: 34px auto 0; text-align: left; }
+.section h2 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; margin: 0 0 10px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.card { display: flex; flex-direction: column; gap: 4px; text-align: left; background: var(--panel); border: 1px solid var(--line); padding: 14px; white-space: normal; }
+.card b { font-size: 16px; }
+.card span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.card:active { background: var(--deep); }
+#results > button { display: block; width: 100%; text-align: left; margin-top: 18px; white-space: normal; background: var(--panel); border: 1px solid var(--line); }
+#results p, #editor p, #settings p { overflow-wrap: anywhere; }
+#results p { color: var(--muted); }
+#editor label, #settings label { display: block; margin: 14px 0 6px; color: var(--muted); }
 #editor > input, #editor textarea { box-sizing: border-box; width: 100%; }
-#editor textarea { height: 150px; font-family: monospace; }
+#editor textarea { height: 150px; font-family: ui-monospace, Menlo, monospace; }
+#settings > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+.swatches { display: flex; gap: 12px; flex-wrap: wrap; }
+.swatch { width: 44px; height: 44px; border-radius: 50%; padding: 0; border: 3px solid transparent; }
+.swatch.on { border-color: white; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.setting label { margin: 0; color: var(--text); }
+.info { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 2px 14px; }
+#settings > button { margin-top: 18px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .row span { overflow-wrap: anywhere; }
 #preview { display: flex; height: 400px; margin-top: 12px; }
-iframe { flex: 1; width: 100%; border: 0; border-top: 1px solid #3a4a73; background: white; }
+iframe { flex: 1; width: 100%; border: 0; border-top: 1px solid var(--line); background: white; }
 </style>
 </head>
 <body>
 <form id="bar">
-<button type="button" id="home">Home</button>
+<button type="button" id="home" class="ghost" aria-label="Home">Home</button>
 <input id="address" type="text" placeholder="Search or enter address" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
 <button type="submit">Go</button>
-<button type="button" id="make">Make Shark</button>
+<button type="button" id="make" class="ghost">Make Shark</button>
+<button type="button" id="gear" class="ghost" aria-label="Settings">Settings</button>
 </form>
 <div id="view"></div>
 <script>
 const sites = {
-  home: `<h1>Shark Browser</h1><p>Search the web, type a website address, or type <b>shark://hello.shark</b></p>`,
+  home: "",
   hello: `<h1>Hello from a shark site!</h1><button id="b">Click me</button><p id="p"></p><script>let n = 0; document.getElementById("b").onclick = () => { n++; document.getElementById("p").textContent = "Clicks: " + n; };<\/script>`
 };
 
@@ -64,7 +91,7 @@ function showPage(html, parent = document.getElementById("view"), dark = false) 
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.title = "Shark site";
-  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; font-src data:; form-action 'none'";
+  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://*.github.io https://raw.githubusercontent.com; media-src data: https://*.github.io https://raw.githubusercontent.com https://www.googleapis.com; font-src data:; form-action 'none'";
   frame.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font-family:sans-serif;padding:16px;background:${dark ? "#222428" : "white"};color:${dark ? "#e8eaed" : "black"}">${html}`;
   parent.replaceChildren(frame);
 }
@@ -106,7 +133,7 @@ async function search(query) {
     const response = await fetch("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + searchKey },
-      body: JSON.stringify({ query, search_depth: "basic", max_results: 10, safe_search: true }),
+      body: JSON.stringify({ query, search_depth: "basic", max_results: Number(settings.results) || 10, safe_search: settings.safe }),
       signal: AbortSignal.timeout(20000)
     });
     if (id !== searchId || !box.isConnected) return;
@@ -137,8 +164,24 @@ async function search(query) {
 const DB_URL = "https://shark-1b465-default-rtdb.asia-southeast1.firebasedatabase.app";
 const shared = () => DB_URL.trim() !== "";
 const address = document.getElementById("address");
-const maxBytes = (shared() ? 10 : 25) * 1024 * 1024;
+const maxBytes = 100 * 1024 * 1024;
 const maxMB = maxBytes / 1048576;
+const themes = [
+  { name: "Ocean", accent: "#2f6fd6", deep: "#12264a" },
+  { name: "Teal", accent: "#16a39a", deep: "#0d3b3a" },
+  { name: "Purple", accent: "#8a5cf6", deep: "#2a1d52" },
+  { name: "Pink", accent: "#e0527f", deep: "#4a1a2c" },
+  { name: "Orange", accent: "#e8832a", deep: "#4a2a10" }
+];
+const defaults = { accent: 0, safe: true, results: 10 };
+let settings = { ...defaults };
+try { settings = { ...defaults, ...JSON.parse(localStorage.getItem("sharkSettings") || "{}") }; } catch {}
+function saveSettings() { try { localStorage.setItem("sharkSettings", JSON.stringify(settings)); } catch {} }
+function applyTheme() {
+  const theme = themes[settings.accent] || themes[0];
+  document.documentElement.style.setProperty("--accent", theme.accent);
+  document.documentElement.style.setProperty("--deep", theme.deep);
+}
 const blank = () => ({ name: "", html: "<h1>My shark site</h1>", css: "", js: "", files: [], key: "" });
 let draft = blank();
 
@@ -217,11 +260,151 @@ function fileName(original, files) {
   return name;
 }
 
+function card(parent, title, sub, onclick) {
+  const button = add(parent, "button", "");
+  button.className = "card";
+  add(button, "b", title);
+  add(button, "span", sub);
+  button.onclick = onclick;
+  return button;
+}
+
+function showHome() {
+  const id = ++searchId;
+  address.value = "";
+  const box = document.createElement("div");
+  box.id = "homepage";
+  const hero = add(box, "div", "");
+  hero.className = "hero";
+  add(hero, "h1", "Shark Browser");
+  add(hero, "p", "Search the web, open a website, or visit a shark site.");
+  const form = add(hero, "form", "");
+  form.className = "homesearch";
+  const input = add(form, "input", "");
+  input.type = "text";
+  input.placeholder = "Search or enter address";
+  input.autocapitalize = "none";
+  input.spellcheck = false;
+  input.setAttribute("autocorrect", "off");
+  input.setAttribute("enterkeyhint", "go");
+  add(form, "button", "Go").type = "submit";
+  form.onsubmit = event => {
+    event.preventDefault();
+    input.blur();
+    address.value = input.value;
+    go(input.value);
+  };
+
+  const quick = add(box, "div", "");
+  quick.className = "section";
+  add(quick, "h2", "Quick start");
+  const cards = add(quick, "div", "");
+  cards.className = "cards";
+  card(cards, "Hello", "shark://hello.shark", () => openSite("hello"));
+  card(cards, "Shark Central", "shark://shark.shark", () => openSite("shark"));
+  card(cards, "Make a site", "Build your own", openEditor);
+  card(cards, "Settings", "Colors and search", openSettings);
+
+  const community = add(box, "div", "");
+  community.className = "section";
+  add(community, "h2", "Shark sites");
+  const list = add(community, "div", "");
+  list.className = "cards";
+  const note = add(community, "p", "Loading...");
+  note.style.color = "var(--muted)";
+  document.getElementById("view").replaceChildren(box);
+
+  listSites().then(names => {
+    if (id !== searchId || !box.isConnected) return;
+    if (names.length) note.remove();
+    else note.textContent = "No sites yet. Be the first to make one!";
+    for (const name of names.slice(0, 24)) card(list, name, "shark://" + name + ".shark", () => openSite(name));
+  }).catch(() => {
+    if (id === searchId && box.isConnected) note.textContent = "Couldn't load the site list.";
+  });
+}
+
+function openSettings() {
+  searchId++;
+  address.value = "";
+  const box = document.createElement("div");
+  box.id = "settings";
+  document.getElementById("view").replaceChildren(box);
+  add(box, "h2", "Settings");
+
+  add(box, "label", "Color theme");
+  const swatches = add(box, "div", "");
+  swatches.className = "swatches";
+  themes.forEach((theme, index) => {
+    const button = add(swatches, "button", "");
+    button.className = "swatch" + (index === settings.accent ? " on" : "");
+    button.style.background = theme.accent;
+    button.title = theme.name;
+    button.setAttribute("aria-label", theme.name);
+    button.onclick = () => {
+      settings.accent = index;
+      saveSettings();
+      applyTheme();
+      [...swatches.children].forEach((child, i) => child.classList.toggle("on", i === index));
+    };
+  });
+
+  const safeRow = add(box, "div", "");
+  safeRow.className = "setting";
+  add(safeRow, "label", "Safe search").htmlFor = "set-safe";
+  const safe = add(safeRow, "input", "");
+  safe.type = "checkbox";
+  safe.id = "set-safe";
+  safe.checked = settings.safe;
+  safe.onchange = () => { settings.safe = safe.checked; saveSettings(); };
+
+  const countRow = add(box, "div", "");
+  countRow.className = "setting";
+  add(countRow, "label", "Search results").htmlFor = "set-results";
+  const count = add(countRow, "select", "");
+  count.id = "set-results";
+  for (const n of [5, 10, 20]) add(count, "option", String(n)).value = String(n);
+  count.value = String(settings.results);
+  count.onchange = () => { settings.results = Number(count.value); saveSettings(); };
+
+  add(box, "label", "About");
+  const info = add(box, "div", "");
+  info.className = "info";
+  add(info, "p", shared() ? "Sites are saved online and shared with everyone who opens this page." : "Sites are saved on this device only.");
+  add(info, "p", "Upload limit: " + maxMB + " MB per site. All the images, videos and sounds in one site count together.");
+
+  const reset = add(box, "button", "Reset settings");
+  reset.className = "ghost";
+  reset.onclick = () => {
+    settings = { ...defaults };
+    saveSettings();
+    applyTheme();
+    openSettings();
+  };
+}
+
+function go(text) {
+  const result = parseAddress(text);
+  if (!result) return;
+  address.blur();
+  searchId++;
+  if (result.type === "search") {
+    search(result.query);
+  } else if (result.type === "web") {
+    openWeb(result.url);
+  } else if (result.type === "shark") {
+    openSite(result.name);
+  } else {
+    showPage("<h1>Shark site not found</h1><p>Check the address and try again.</p>", undefined, true);
+  }
+}
+
 async function openSite(name) {
   const id = ++searchId;
   address.value = "shark://" + name + ".shark";
   if (Object.hasOwn(sites, name)) {
-    showPage(sites[name], undefined, name === "home");
+    if (name === "home") showHome();
+    else showPage(sites[name], undefined, false);
     return;
   }
   let site, failed = false;
@@ -427,31 +610,16 @@ function openEditor() {
 }
 
 document.getElementById("make").addEventListener("click", openEditor);
+document.getElementById("gear").addEventListener("click", openSettings);
+document.getElementById("home").addEventListener("click", showHome);
 
 document.getElementById("bar").addEventListener("submit", event => {
   event.preventDefault();
-  const result = parseAddress(address.value);
-  if (!result) return;
-  address.blur();
-  searchId++;
-  if (result.type === "search") {
-    search(result.query);
-  } else if (result.type === "web") {
-    openWeb(result.url);
-  } else if (result.type === "shark") {
-    openSite(result.name);
-  } else {
-    showPage("<h1>Shark site not found</h1><p>Check the address and try again.</p>", undefined, true);
-  }
+  go(address.value);
 });
 
-document.getElementById("home").addEventListener("click", () => {
-  searchId++;
-  address.value = "";
-  showPage(sites.home, undefined, true);
-});
-
-showPage(sites.home, undefined, true);
+applyTheme();
+showHome();
 </script>
 </body>
 </html>
