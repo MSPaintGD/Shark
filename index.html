@@ -66,7 +66,7 @@ iframe { flex: 1; width: 100%; border: 0; border-top: 1px solid var(--line); bac
 <script>
 const sites = {
   home: "",
-  hello: `<h1>Hello from a shark site!</h1><button id="b">Click me</button><p id="p"></p><script>let n = 0; document.getElementById("b").onclick = () => { n++; document.getElementById("p").textContent = "Clicks: " + n; };<\/script>`
+  hello: `<style>body{padding:16px}</style><h1>Hello from a shark site!</h1><button id="b">Click me</button><p id="p"></p><script>let n = 0; document.getElementById("b").onclick = () => { n++; document.getElementById("p").textContent = "Clicks: " + n; };<\/script>`
 };
 
 function parseAddress(text) {
@@ -87,12 +87,88 @@ function parseAddress(text) {
   return { type: "search", query: value };
 }
 
-function showPage(html, parent = document.getElementById("view"), dark = false) {
+const bridge = "(" + function () {
+  const pending = new Map();
+  let n = 0;
+  function call(op, path, value) {
+    return new Promise((resolve, reject) => {
+      const id = ++n;
+      pending.set(id, { resolve, reject });
+      parent.postMessage({ shark: true, id, op, path, value }, "*");
+      setTimeout(() => { if (pending.delete(id)) reject(new Error("timed out")); }, 30000);
+    });
+  }
+  addEventListener("message", event => {
+    const m = event.data;
+    if (!m || m.sharkReply !== true) return;
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    if (m.error) p.reject(new Error(m.error));
+    else p.resolve(m.value);
+  });
+  window.shark = {
+    get: path => call("get", path),
+    set: (path, value) => call("set", path, value),
+    push: (path, value) => call("push", path, value),
+    me: () => call("me")
+  };
+} + ")();";
+
+const sessionId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+function deviceId() {
+  try {
+    let id = localStorage.getItem("sharkId");
+    if (!id) {
+      id = crypto.randomUUID().replace(/-/g, "");
+      localStorage.setItem("sharkId", id);
+    }
+    return id;
+  } catch {
+    return sessionId;
+  }
+}
+
+window.addEventListener("message", async event => {
+  const m = event.data;
+  if (!m || m.shark !== true || typeof m.id !== "number" || !event.source) return;
+  const frame = [...document.querySelectorAll("iframe")].find(f => f.contentWindow === event.source);
+  const reply = (value, error) => event.source.postMessage({ sharkReply: true, id: m.id, value, error }, "*");
+  if (!frame || !frame.dataset.scope) { reply(undefined, "Saving data isn't available here."); return; }
+  try {
+    if (m.op === "me") { reply(deviceId()); return; }
+    if (!shared()) throw new Error("Online saving isn't set up.");
+    if (typeof m.path !== "string" || !/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+){0,6}$/.test(m.path)) throw new Error("Bad path.");
+    const full = "/data/" + frame.dataset.scope + "/" + m.path;
+    if (m.op === "get") { reply(await api(full)); return; }
+    if (m.op === "set" || m.op === "push") {
+      const text = JSON.stringify(m.value === undefined ? null : m.value);
+      if (text.length > 20000) throw new Error("That is too big to save.");
+      const value = JSON.parse(text);
+      if (m.op === "set") {
+        await api(full, "PUT", value);
+        reply(true);
+      } else {
+        const result = await api(full, "POST", value);
+        reply(result && result.name);
+      }
+      return;
+    }
+    throw new Error("Unknown request.");
+  } catch (error) {
+    reply(undefined, error.message);
+  }
+});
+
+function showPage(html, parent = document.getElementById("view"), dark = false, scope = "") {
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.title = "Shark site";
-  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://*.github.io https://raw.githubusercontent.com; media-src data: https://*.github.io https://raw.githubusercontent.com https://www.googleapis.com; font-src data:; form-action 'none'";
-  frame.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font-family:sans-serif;padding:16px;background:${dark ? "#222428" : "white"};color:${dark ? "#e8eaed" : "black"}">${html}`;
+  frame.dataset.scope = scope;
+  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://*.github.io https://raw.githubusercontent.com https://www.googleapis.com; media-src data: https://*.github.io https://raw.githubusercontent.com https://www.googleapis.com; font-src data:; form-action 'none'";
+  const bodyStyle = dark ? "font-family:sans-serif;padding:16px;background:#222428;color:#e8eaed" : "margin:0;font-family:sans-serif";
+  const script = scope ? `<script>${bridge}<\/script>` : "";
+  frame.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1">${script}<body style="${bodyStyle}">${html}`;
   parent.replaceChildren(frame);
 }
 
@@ -415,7 +491,7 @@ async function openSite(name) {
   }
   if (id !== searchId) return;
   if (failed) showPage("<h1>Couldn't load that site</h1><p>Check your connection and try again.</p>", undefined, true);
-  else if (site) showPage(buildSite(site));
+  else if (site) showPage(buildSite(site), undefined, false, name);
   else showPage("<h1>Shark site not found</h1><p>Check the address and try again.</p>", undefined, true);
 }
 
@@ -564,7 +640,7 @@ function openEditor() {
 
   previewButton.onclick = () => {
     preview.id = "preview";
-    showPage(buildSite(draft), preview);
+    showPage(buildSite(draft), preview, false, "preview");
   };
 
   saveButton.onclick = async () => {
