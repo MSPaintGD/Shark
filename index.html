@@ -7,16 +7,25 @@
 <meta name="apple-mobile-web-app-title" content="Shark">
 <title>Shark Browser</title>
 <style>
+:root { color-scheme: dark; }
 html, body { margin: 0; height: 100%; font-family: sans-serif; }
-body { display: flex; flex-direction: column; }
+body { display: flex; flex-direction: column; background: #222428; color: #e8eaed; }
 form { display: flex; gap: 8px; padding: 8px; }
-input { flex: 1; min-width: 0; font-size: 16px; padding: 8px; }
-button { font-size: 16px; padding: 8px 14px; }
-#view { flex: 1; display: flex; }
-#results { flex: 1; overflow: auto; padding: 0 16px; }
-#results > button { display: block; text-align: left; margin-top: 16px; }
-#results p { overflow-wrap: anywhere; }
-iframe { flex: 1; border: 0; border-top: 1px solid gray; }
+#bar { background: #17233f; }
+input, textarea { font-size: 16px; padding: 8px; background: #2d3036; color: #e8eaed; border: 1px solid #3a4a73; border-radius: 6px; }
+input { flex: 1; min-width: 0; }
+button { font-size: 16px; padding: 8px 14px; background: #1f3a6d; color: white; border: 1px solid #3a5a9a; border-radius: 6px; white-space: nowrap; }
+#view { flex: 1; display: flex; min-height: 0; }
+#results, #editor { flex: 1; overflow: auto; padding: 0 16px 24px; }
+#results > button { display: block; text-align: left; margin-top: 16px; white-space: normal; }
+#results p, #editor p { overflow-wrap: anywhere; }
+#editor label { display: block; margin: 14px 0 6px; }
+#editor > input, #editor textarea { box-sizing: border-box; width: 100%; }
+#editor textarea { height: 150px; font-family: monospace; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.row span { overflow-wrap: anywhere; }
+#preview { display: flex; height: 400px; margin-top: 12px; }
+iframe { flex: 1; width: 100%; border: 0; border-top: 1px solid #3a4a73; background: white; }
 </style>
 </head>
 <body>
@@ -24,6 +33,7 @@ iframe { flex: 1; border: 0; border-top: 1px solid gray; }
 <button type="button" id="home">Home</button>
 <input id="address" type="text" placeholder="Search or enter address" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
 <button type="submit">Go</button>
+<button type="button" id="make">Make Shark</button>
 </form>
 <div id="view"></div>
 <script>
@@ -50,20 +60,20 @@ function parseAddress(text) {
   return { type: "search", query: value };
 }
 
-function showPage(html) {
+function showPage(html, parent = document.getElementById("view"), dark = false) {
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.title = "Shark site";
-  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'";
-  frame.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font-family:sans-serif;padding:16px;background:white;color:black">${html}`;
-  document.getElementById("view").replaceChildren(frame);
+  const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src data:; font-src data:; form-action 'none'";
+  frame.srcdoc = `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="font-family:sans-serif;padding:16px;background:${dark ? "#222428" : "white"};color:${dark ? "#e8eaed" : "black"}">${html}`;
+  parent.replaceChildren(frame);
 }
 
 function openWeb(url) {
   const target = new URL(url);
   target.protocol = "https:";
   if (target.origin === location.origin) {
-    showPage("<h1>That page can't be opened here</h1>");
+    showPage("<h1>That page can't be opened here</h1>", undefined, true);
     return;
   }
   const frame = document.createElement("iframe");
@@ -81,12 +91,6 @@ function add(parent, tag, text) {
   element.textContent = text;
   parent.append(element);
   return element;
-}
-
-async function getJson(url, options) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error(response.status);
-  return response.json();
 }
 
 const searchKey = "tvly-48mzSV-SO5XC5DtOhSfUIukAoguswCtHZJoot6G0SiWH1gCnn";
@@ -128,31 +132,326 @@ async function search(query) {
   }
 }
 
+// Paste your Firebase Realtime Database URL here so sites are shared with everyone,
+// e.g. "https://my-shark-default-rtdb.firebaseio.com". Leave empty to save on this device only.
+const DB_URL = "https://shark-1b465-default-rtdb.asia-southeast1.firebasedatabase.app";
+const shared = () => DB_URL.trim() !== "";
 const address = document.getElementById("address");
+const maxBytes = (shared() ? 10 : 25) * 1024 * 1024;
+const maxMB = maxBytes / 1048576;
+const blank = () => ({ name: "", html: "<h1>My shark site</h1>", css: "", js: "", files: [], key: "" });
+let draft = blank();
+
+function database(mode, action) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("sharkBrowser", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("sites", { keyPath: "name" });
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const transaction = db.transaction("sites", mode);
+      const request = action(transaction.objectStore("sites"));
+      transaction.oncomplete = () => { db.close(); resolve(request.result); };
+      transaction.onabort = () => { db.close(); reject(transaction.error); };
+    };
+  });
+}
+
+async function api(path, method = "GET", body, query = "") {
+  const response = await fetch(DB_URL.trim().replace(/\/$/, "") + path + ".json" + query, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(30000)
+  });
+  if (!response.ok) throw new Error("Error " + response.status);
+  return response.json();
+}
+
+async function getSite(name) {
+  const site = shared() ? await api("/sites/" + name) : await database("readonly", store => store.get(name));
+  return site ? { html: "", css: "", js: "", ...site, files: site.files || [] } : null;
+}
+
+async function listSites() {
+  if (shared()) return Object.keys((await api("/sites", "GET", undefined, "?shallow=true")) || {}).sort();
+  return (await database("readonly", store => store.getAll())).map(site => site.name).sort();
+}
+
+async function putSite(site) {
+  if (shared()) await api("/sites/" + site.name, "PUT", site);
+  else await database("readwrite", store => store.put(site));
+}
+
+async function removeSite(name) {
+  if (shared()) await api("/sites/" + name, "DELETE");
+  else await database("readwrite", store => store.delete(name));
+}
+
+async function sha(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("shark:" + text));
+  return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function buildSite(site) {
+  let html = `<style>${site.css.replace(/<\/style/gi, "<\\/style")}</style>${site.html}<script>${site.js.replace(/<\/script/gi, "<\\/script")}<\/script>`;
+  for (const file of [...site.files].sort((a, b) => b.name.length - a.name.length)) {
+    html = html.replaceAll("asset:" + file.name, () => file.data);
+  }
+  return html;
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function fileName(original, files) {
+  const clean = original.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
+  let name = clean;
+  for (let n = 2; files.some(file => file.name === name); n++) name = n + "-" + clean;
+  return name;
+}
+
+async function openSite(name) {
+  const id = ++searchId;
+  address.value = "shark://" + name + ".shark";
+  if (Object.hasOwn(sites, name)) {
+    showPage(sites[name], undefined, name === "home");
+    return;
+  }
+  let site, failed = false;
+  try {
+    site = await getSite(name);
+  } catch {
+    failed = true;
+  }
+  if (id !== searchId) return;
+  if (failed) showPage("<h1>Couldn't load that site</h1><p>Check your connection and try again.</p>", undefined, true);
+  else if (site) showPage(buildSite(site));
+  else showPage("<h1>Shark site not found</h1><p>Check the address and try again.</p>", undefined, true);
+}
+
+function openEditor() {
+  searchId++;
+  address.value = "";
+  const editor = document.createElement("div");
+  editor.id = "editor";
+  document.getElementById("view").replaceChildren(editor);
+  add(editor, "h2", "Make Shark");
+  add(editor, "p", shared() ? "Sites are saved online. Anyone can open them by typing their address." : "Sites are saved only on this device. Set DB_URL in the code to share them with everyone.");
+
+  function field(key, label, tag) {
+    add(editor, "label", label).htmlFor = "field-" + key;
+    const input = add(editor, tag, "");
+    input.id = "field-" + key;
+    input.value = draft[key];
+    input.autocapitalize = "none";
+    input.spellcheck = false;
+    input.setAttribute("autocorrect", "off");
+    input.oninput = () => draft[key] = input.value;
+  }
+
+  field("name", "Site name (letters, numbers and dashes)", "input");
+  if (shared()) {
+    field("key", "Edit password (you need it to change or delete this site later)", "input");
+    const keyInput = document.getElementById("field-key");
+    keyInput.type = "password";
+    keyInput.autocomplete = "off";
+  }
+  field("html", "HTML", "textarea");
+  field("css", "CSS", "textarea");
+  field("js", "JavaScript", "textarea");
+
+  add(editor, "label", "Upload images, videos or sounds (" + maxMB + " MB total)").htmlFor = "upload";
+  const upload = add(editor, "input", "");
+  upload.id = "upload";
+  upload.type = "file";
+  upload.multiple = true;
+  upload.accept = "image/*,video/*,audio/*";
+  const fileList = add(editor, "div", "");
+
+  function insert(file) {
+    const kind = file.type.split("/")[0];
+    const source = "asset:" + file.name;
+    const tag = kind === "image" ? `<img src="${source}" alt="" style="max-width:100%">`
+      : kind === "video" ? `<video src="${source}" controls playsinline style="max-width:100%"></video>`
+      : `<audio src="${source}" controls></audio>`;
+    draft.html += "\n" + tag;
+    document.getElementById("field-html").value = draft.html;
+    message.textContent = "Added " + file.name + " to your HTML.";
+  }
+
+  function drawFiles() {
+    fileList.replaceChildren();
+    for (const file of draft.files) {
+      const row = add(fileList, "div", "");
+      row.className = "row";
+      add(row, "span", "asset:" + file.name);
+      add(row, "button", "Insert").onclick = () => insert(file);
+      add(row, "button", "Remove").onclick = () => {
+        draft.files.splice(draft.files.indexOf(file), 1);
+        drawFiles();
+      };
+    }
+  }
+
+  upload.onchange = async () => {
+    const target = draft;
+    for (const file of [...upload.files]) {
+      const used = target.files.reduce((total, item) => total + item.size, 0);
+      if (!/^(image|video|audio)\//.test(file.type)) {
+        message.textContent = file.name + " isn't an image, video or sound.";
+      } else if (used + file.size > maxBytes) {
+        message.textContent = file.name + " is too big. The limit is " + maxMB + " MB total.";
+      } else {
+        try {
+          const data = await readFile(file);
+          target.files.push({ name: fileName(file.name, target.files), type: file.type, size: file.size, data });
+          message.textContent = "Uploaded. Tap Insert to put it on your page.";
+        } catch {
+          message.textContent = "Couldn't read " + file.name;
+        }
+      }
+      drawFiles();
+    }
+    upload.value = "";
+  };
+
+  const actions = add(editor, "div", "");
+  actions.className = "row";
+  const previewButton = add(actions, "button", "Preview");
+  const saveButton = add(actions, "button", "Save");
+  const newButton = add(actions, "button", "New site");
+  const message = add(editor, "p", "");
+  message.setAttribute("role", "status");
+  const preview = add(editor, "div", "");
+  add(editor, "h3", shared() ? "All shark sites" : "My sites");
+  const siteList = add(editor, "div", "");
+
+  async function drawSites() {
+    siteList.replaceChildren();
+    add(siteList, "p", "Loading...");
+    try {
+      const names = await listSites();
+      siteList.replaceChildren();
+      if (!names.length) add(siteList, "p", "No saved sites yet.");
+      for (const name of names) {
+        const row = add(siteList, "div", "");
+        row.className = "row";
+        add(row, "span", "shark://" + name + ".shark");
+        add(row, "button", "Open").onclick = () => openSite(name);
+        add(row, "button", "Edit").onclick = async () => {
+          try {
+            const site = await getSite(name);
+            if (!site) { message.textContent = "That site no longer exists."; drawSites(); return; }
+            draft = { ...site, key: "", savedAs: name };
+            openEditor();
+          } catch {
+            message.textContent = "Couldn't load that site.";
+          }
+        };
+        add(row, "button", "Delete").onclick = async () => {
+          try {
+            if (shared()) {
+              const site = await getSite(name);
+              const password = prompt("Edit password for " + name + ".shark:");
+              if (password === null) return;
+              if (site && site.keyHash && (await sha(password)) !== site.keyHash) {
+                message.textContent = "Wrong edit password.";
+                return;
+              }
+            } else if (!confirm("Delete " + name + ".shark?")) return;
+            await removeSite(name);
+            drawSites();
+          } catch {
+            message.textContent = "Couldn't delete that site.";
+          }
+        };
+      }
+    } catch {
+      siteList.replaceChildren();
+      add(siteList, "p", shared() ? "Couldn't load the site list. Check your connection." : "Saving isn't available in this browser view.");
+    }
+  }
+
+  previewButton.onclick = () => {
+    preview.id = "preview";
+    showPage(buildSite(draft), preview);
+  };
+
+  saveButton.onclick = async () => {
+    const name = draft.name.trim().toLowerCase().replace(/\.shark$/, "");
+    if (!/^[a-z0-9-]{1,40}$/.test(name) || Object.hasOwn(sites, name)) {
+      message.textContent = "Pick another name using letters, numbers and dashes (up to 40). home and hello are taken.";
+      return;
+    }
+    message.textContent = "Saving...";
+    try {
+      const existing = await getSite(name);
+      let keyHash = "";
+      if (shared()) {
+        if (!draft.key) { message.textContent = "Type an edit password first."; return; }
+        keyHash = await sha(draft.key);
+        if (existing && existing.keyHash && existing.keyHash !== keyHash) {
+          message.textContent = "That name is already taken, and the edit password doesn't match.";
+          return;
+        }
+      } else if (existing && draft.savedAs !== name && !confirm("Replace your existing " + name + ".shark?")) {
+        message.textContent = "";
+        return;
+      }
+      await putSite({ name, html: draft.html, css: draft.css, js: draft.js, files: draft.files, keyHash });
+      draft.name = name;
+      draft.savedAs = name;
+      document.getElementById("field-name").value = name;
+      message.textContent = "Saved! Type shark://" + name + ".shark to open it.";
+      drawSites();
+    } catch {
+      message.textContent = "Couldn't save. Check your connection, or storage may be full.";
+    }
+  };
+
+  newButton.onclick = () => {
+    if (!confirm("Start a new site? Unsaved changes will be lost.")) return;
+    draft = blank();
+    openEditor();
+  };
+
+  drawFiles();
+  drawSites();
+}
+
+document.getElementById("make").addEventListener("click", openEditor);
 
 document.getElementById("bar").addEventListener("submit", event => {
   event.preventDefault();
   const result = parseAddress(address.value);
   if (!result) return;
   address.blur();
+  searchId++;
   if (result.type === "search") {
     search(result.query);
   } else if (result.type === "web") {
     openWeb(result.url);
-  } else if (result.type === "shark" && Object.hasOwn(sites, result.name)) {
-    address.value = "shark://" + result.name + ".shark";
-    showPage(sites[result.name]);
+  } else if (result.type === "shark") {
+    openSite(result.name);
   } else {
-    showPage("<h1>Shark site not found</h1><p>Check the address and try again.</p>");
+    showPage("<h1>Shark site not found</h1><p>Check the address and try again.</p>", undefined, true);
   }
 });
 
 document.getElementById("home").addEventListener("click", () => {
+  searchId++;
   address.value = "";
-  showPage(sites.home);
+  showPage(sites.home, undefined, true);
 });
 
-showPage(sites.home);
+showPage(sites.home, undefined, true);
 </script>
 </body>
 </html>
